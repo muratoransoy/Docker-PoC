@@ -14,6 +14,8 @@ services:
       - "5433:5432" # Dışarıya 5433 olarak publish edildi.
     volumes:
       - postgres_data:/var/lib/postgresql/data # Volume ile data persist edildi.
+    networks:
+      - postgre-net
 
   # 2. Redis Container
   redis:
@@ -22,6 +24,8 @@ services:
     restart: always
     ports:
       - "6380:6379" # Dışarıya 6380 olarak publish edildi.
+    networks:
+      - redis-net
 
   # 3. WebService-Postgre (Go)
   webservice-postgre:
@@ -31,13 +35,14 @@ services:
     ports:
       - "8081:8080" # Dışarıya 8081 olarak publish edildi.
     environment:
-      # Compose içi DNS üzerinden Postgre erişimi
       POSTGRES_CONN: "host=postgres port=5432 user=user password=password123 dbname=poc_db sslmode=disable"
-      # Compose içi DNS üzerinden WebService-Redis erişimi
       REDIS_SERVICE_URL: "http://webservice-redis:8080"
     depends_on:
       - postgres
-      - webservice-redis # HTTP isteği atacağı için ayağa kalkması beklenmeli
+      - webservice-redis
+    networks:
+      - postgre-net
+      - backend-net
 
   # 4. WebService-Redis (Go)
   webservice-redis:
@@ -47,13 +52,20 @@ services:
     ports:
       - "8082:8080" # Dışarıya 8082 olarak publish edildi.
     environment:
-      # Compose içi DNS üzerinden Redis erişimi
       REDIS_ADDR: "redis:6379"
-      # Compose içi DNS üzerinden Postgre erişimi (Read-Through için)
-      POSTGRES_CONN: "host=postgres port=5432 user=user password=password123 dbname=poc_db sslmode=disable"
     depends_on:
       - redis
-      - postgres
+    networks:
+      - redis-net
+      - backend-net
 
 volumes:
   postgres_data:
+
+networks:
+  postgre-net:
+    driver: bridge
+  redis-net:
+    driver: bridge
+  backend-net:
+    driver: bridge

@@ -128,7 +128,13 @@ func handleGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	http.HandleFunc("/set", handleSet)
+	http.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost || r.Method == http.MethodPut {
+			handleSet(w, r)
+		} else {
+			http.Error(w, "Sadece POST veya PUT destekleniyor", http.StatusMethodNotAllowed)
+		}
+	})
 	http.HandleFunc("/get", handleGet)
 	log.Println("WebService-Redis çalışıyor: 8080")
 	log.Fatal(http.ListenAndServe(":8080", nil))

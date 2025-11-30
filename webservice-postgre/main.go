@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -104,31 +105,58 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 // Read (Okuma) isteği direkt olarak WebService-Redis'e atılmalıdır.
 
 func handleGet(w http.ResponseWriter, r *http.Request) {
-	// Basit bir GET endpoint'i, Read-Through Cache mantığı WebService-Redis'te olduğu için
-	// buradaki GET sadece Postgre'den okur.
 	key := r.URL.Query().Get("key")
 	if key == "" {
 		http.Error(w, "Key parametresi gerekli", http.StatusBadRequest)
 		return
 	}
 
+	// 1. Redis servisine HTTP ile GET isteği at
+	redisResp, err := http.Get(fmt.Sprintf("%s/get?key=%s", redisServiceURL, key))
+	if err == nil && redisResp.StatusCode == http.StatusOK {
+		var redisData DataModel
+		if err := json.NewDecoder(redisResp.Body).Decode(&redisData); err == nil {
+			redisResp.Body.Close()
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(redisData)
+			return
+		}
+		redisResp.Body.Close()
+	}
+
+	// 2. Redis'te yoksa Postgre'den çek
 	var value string
 	querySQL := `SELECT value FROM data WHERE key = $1`
-	err := db.QueryRow(querySQL, key).Scan(&value)
-
+	err = db.QueryRow(querySQL, key).Scan(&value)
 	if err == sql.ErrNoRows {
-		http.Error(w, "Postgre'de veri bulunamadı", http.StatusNotFound)
-		return
-	}
-	if err != nil {
+		// 3. Postgre'de yoksa, örnek veri ekle
+		value = "default-value" // veya başka bir mantık
+		insertSQL := `INSERT INTO data(key, value) VALUES($1, $2)`
+		_, err = db.Exec(insertSQL, key, value)
+		if err != nil {
+			log.Printf("Postgre ekleme hatası: %v", err)
+			http.Error(w, "Postgre'ye eklerken hata oluştu", http.StatusInternalServerError)
+			return
+		}
+	} else if err != nil {
 		log.Printf("Postgre okuma hatası: %v", err)
 		http.Error(w, "Postgre'den okurken hata oluştu", http.StatusInternalServerError)
 		return
 	}
 
-	response := DataModel{Key: key, Value: value}
+	// 4. Her durumda Redis servisine PUT ile veri gönder
+	data := DataModel{Key: key, Value: value}
+	jsonData, _ := json.Marshal(data)
+	putReq, _ := http.NewRequest(http.MethodPut, fmt.Sprintf("%s/set", redisServiceURL), bytes.NewBuffer(jsonData))
+	putReq.Header.Set("Content-Type", "application/json")
+	putResp, err := http.DefaultClient.Do(putReq)
+	if err == nil {
+		putResp.Body.Close()
+	}
+
+	// 5. Sonucu döndür
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response)
+	json.NewEncoder(w).Encode(data)
 }
 
 func main() {

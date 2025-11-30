@@ -42,6 +42,31 @@ Bu desen, **performansı** optimize eder.
 
 ---
 
+## 🕸️ Servis İzolasyonu ve Network Yapısı
+
+- Her servis sadece kendi veritabanına doğrudan erişebilir:
+  - `webservice-postgre` sadece PostgreSQL'e erişebilir.
+  - `webservice-redis` sadece Redis'e erişebilir.
+- Servisler birbirlerinin veritabanına erişemez, veri paylaşımı sadece HTTP API ile yapılır.
+- Docker Compose'da üç ayrı network tanımlanmıştır:
+  - `postgre-net`: PostgreSQL ve webservice-postgre
+  - `redis-net`: Redis ve webservice-redis
+  - `backend-net`: webservice-postgre ve webservice-redis (servisler arası HTTP iletişimi için)
+
+## 🔄 Veri Akışı (Senaryo)
+
+**Postgre servisine GET isteği geldiğinde:**
+1. Redis servisine HTTP ile sorgu atılır.
+2. Redis'te veri varsa, Redis'ten gelen cevap döndürülür.
+3. Redis'te yoksa, PostgreSQL'den veri çekilir.
+4. PostgreSQL'de de yoksa, veri eklenir.
+5. Her durumda elde edilen veri Redis servisine PUT ile gönderilir (cache güncellenir).
+6. Sonuç client'a döndürülür.
+
+Bu yapı mikroservis mimarisinde veri sorumluluğu ve izolasyonunu sağlar. Her servis kendi verisinden sorumludur, diğer servislerin veritabanına erişemez.
+
+---
+
 ## 🔗 Dış Ağdan Docker'a Erişim: Port Yönlendirme Mekanizması
 
 Harici client (Postman/cURL/Go client) uygulamalarının Docker Compose içindeki izole servislere erişimi, **Port Yönlendirme (Port Mapping)** mekanizmasıyla sağlanır.
@@ -72,3 +97,4 @@ Projenin ana dizininde tüm microservice'leri ve veritabanlarını başlatın:
 
 ```bash
 docker compose up --build -d
+```
