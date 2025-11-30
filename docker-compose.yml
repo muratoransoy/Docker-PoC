@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  # 1. PostgreSQL Container
+  postgres:
+    image: postgres:14-alpine
+    container_name: postgres
+    restart: always
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: poc_db
+    ports:
+      - "5433:5432" # Dışarıya 5433 olarak publish edildi.
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # Volume ile data persist edildi.
+
+  # 2. Redis Container
+  redis:
+    image: redis:6-alpine
+    container_name: redis
+    restart: always
+    ports:
+      - "6380:6379" # Dışarıya 6380 olarak publish edildi.
+
+  # 3. WebService-Postgre (Go)
+  webservice-postgre:
+    build:
+      context: ./webservice-postgre
+    container_name: webservice-postgre
+    ports:
+      - "8081:8080" # Dışarıya 8081 olarak publish edildi.
+    environment:
+      # Compose içi DNS üzerinden Postgre erişimi
+      POSTGRES_CONN: "host=postgres port=5432 user=user password=password123 dbname=poc_db sslmode=disable"
+      # Compose içi DNS üzerinden WebService-Redis erişimi
+      REDIS_SERVICE_URL: "http://webservice-redis:8080"
+    depends_on:
+      - postgres
+      - webservice-redis # HTTP isteği atacağı için ayağa kalkması beklenmeli
+
+  # 4. WebService-Redis (Go)
+  webservice-redis:
+    build:
+      context: ./webservice-redis
+    container_name: webservice-redis
+    ports:
+      - "8082:8080" # Dışarıya 8082 olarak publish edildi.
+    environment:
+      # Compose içi DNS üzerinden Redis erişimi
+      REDIS_ADDR: "redis:6379"
+      # Compose içi DNS üzerinden Postgre erişimi (Read-Through için)
+      POSTGRES_CONN: "host=postgres port=5432 user=user password=password123 dbname=poc_db sslmode=disable"
+    depends_on:
+      - redis
+      - postgres
+
+volumes:
+  postgres_data:

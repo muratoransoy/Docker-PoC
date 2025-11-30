@@ -1,0 +1,45 @@
+# Go build outputs
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+
+# Go workspace
+/bin/
+
+# Dependency directories
+vendor/
+
+# VS Code settings
+.vscode/
+
+# Logs
+*.log
+
+# IDE files
+.idea/
+*.swp
+
+# Docker artifacts
+*.pid
+docker-compose.override.yml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment files
+.env
+.env.*
+
+# Node modules (if any)
+node_modules/
+
+# Coverage
+coverage.out
+
+# Misc
+*.bak
+*.tmp
